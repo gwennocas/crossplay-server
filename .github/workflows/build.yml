@@ -1,0 +1,103 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch: # also installs and runs a real server, which accepts the Minecraft EULA
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v0.0.0' }}
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go vet ./... && go test ./...
+      - run: go build -trimpath -tags desktop,production -ldflags "-s -w -H windowsgui" -o bin/CrossplayServer.exe .
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DAppVersion=$($env:VERSION.TrimStart('v'))" packaging\windows.iss
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Install, open, close and uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Start-Process bin\CrossplayServer-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=desktopicon' -Wait -PassThru
+          if ($setup.ExitCode) { throw "setup failed: $($setup.ExitCode)" }
+          $dir = "$env:LOCALAPPDATA\Programs\Crossplay Server"
+          if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\Crossplay Server.lnk")) { throw 'no desktop shortcut' }
+          $world = New-Item -ItemType File -Force "$env:USERPROFILE\crossplay-server\keep-me"
+          $app = Start-Process "$dir\CrossplayServer.exe" -PassThru
+          Start-Sleep 15
+          $app.Refresh()
+          if ($app.HasExited -or $app.MainWindowTitle -ne 'Crossplay Server') { throw 'the window did not open' }
+          $null = $app.CloseMainWindow()
+          if (-not $app.WaitForExit(20000)) { throw 'the window did not close' }
+          Start-Process "$dir\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+          for ($i = 0; (Test-Path "$dir\CrossplayServer.exe") -and $i -lt 20; $i++) { Start-Sleep 1 }
+          if (Test-Path "$dir\CrossplayServer.exe") { throw 'still installed' }
+          if (-not (Test-Path $world)) { throw 'the uninstaller removed the world folder' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: bin/CrossplayServer-Setup.exe
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-22.04 # the oldest supported system: programs built here also run on newer ones
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev xvfb xdotool
+      - run: go vet -tags webkit2_41 ./... && go test ./...
+      - run: go build -trimpath -tags desktop,production,webkit2_41 -ldflags "-s -w" -o bin/crossplay-server .
+      - run: sh packaging/deb.sh "${VERSION#v}"
+      - run: tar -czf bin/crossplay-server-linux-amd64.tar.gz -C bin crossplay-server -C .. LICENSE
+      - name: Install and open
+        run: |
+          sudo apt-get install -y ./bin/crossplay-server_amd64.deb
+          xvfb-run -a sh -c 'crossplay-server & timeout 60 xdotool search --sync --onlyvisible --name "Crossplay Server" && sleep 5 && kill $!'
+      - name: Install and run a real server
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          CROSSPLAY_JAVA=$(mktemp -d) go test ./internal/server -run TestDownloadJava -v
+          CROSSPLAY_E2E=$(mktemp -d) go test ./internal/server -run TestEndToEnd -v
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: |
+            bin/crossplay-server_amd64.deb
+            bin/crossplay-server-linux-amd64.tar.gz
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+          path: files
+      - run: cd files && sha256sum * | tee ../SHA256SUMS.txt
+      - run: gh release create "$GITHUB_REF_NAME" files/* SHA256SUMS.txt --generate-notes --title "Crossplay Server $GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

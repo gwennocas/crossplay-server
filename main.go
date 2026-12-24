@@ -1,0 +1,126 @@
+package main
+
+import (
+	"context"
+	"embed"
+	"errors"
+	"log"
+	"os"
+	"path/filepath"
+	"sync"
+
+	"crossplay-server/internal/server"
+
+	"github.com/wailsapp/wails/v2"
+	"github.com/wailsapp/wails/v2/pkg/options"
+	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+)
+
+//go:embed frontend
+var frontend embed.FS
+
+// Set at build time (-ldflags -X) to test next to a running server.
+var (
+	dir         = ""
+	javaPort    = "25565"
+	bedrockPort = "19132"
+)
+
+type App struct {
+	ctx    context.Context
+	server *server.Server
+	task   sync.Mutex // one install, start, backup or restore at a time
+}
+
+func (a *App) startup(ctx context.Context) {
+	a.ctx = ctx
+	a.server.OnLine = func(line string) { runtime.EventsEmit(ctx, "line", line) }
+	a.server.OnLive = func() { runtime.EventsEmit(ctx, "live", a.server.Live()) }
+	a.server.OnHint = func(text string) { runtime.EventsEmit(ctx, "hint", text) }
+	a.server.OnReady = func() { runtime.EventsEmit(ctx, "ready") }
+	a.server.OnStop = func(err error) {
+		text := ""
+		if err != nil {
+			text = err.Error()
+		}
+		runtime.EventsEmit(ctx, "stopped", text)
+	}
+}
+
+var errBusy = errors.New("wait for the current task to finish")
+
+func (a *App) Status() server.Status { return a.server.Status() }
+
+// Install only runs from the button of each item: that click is the user's approval.
+func (a *App) Install(item string) (string, error) {
+	if !a.task.TryLock() {
+		return "", errBusy
+	}
+	defer a.task.Unlock()
+	switch item {
+	case "server":
+		return a.server.Install()
+	case "java":
+		return "", a.server.InstallJava()
+	case "tailscale":
+		return "", a.server.InstallTailscale()
+	case "signin":
+		return "", a.server.SignInTailscale(func(link string) { runtime.BrowserOpenURL(a.ctx, link) })
+	}
+	return "", errors.New("unknown item: " + item)
+}
+
+func (a *App) Start(o server.StartOptions) error {
+	if !a.task.TryLock() {
+		return errBusy
+	}
+	defer a.task.Unlock()
+	return a.server.Start(o)
+}
+
+func (a *App) Backup() (string, error) {
+	if !a.task.TryLock() {
+		return "", errBusy
+	}
+	defer a.task.Unlock()
+	return a.server.Backup()
+}
+
+func (a *App) Restore(name string) (string, error) {
+	if !a.task.TryLock() {
+		return "", errBusy
+	}
+	defer a.task.Unlock()
+	return a.server.Restore(name)
+}
+
+func (a *App) Send(text string) error { return a.server.Send(text) }
+
+func (a *App) Stop() { a.server.Stop() }
+
+func main() {
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			log.Fatal(err)
+		}
+		dir = filepath.Join(home, "crossplay-server")
+	}
+	app := &App{server: &server.Server{Dir: dir, JavaPort: javaPort, BedrockPort: bedrockPort, Memory: "4G"}}
+	err := wails.Run(&options.App{
+		Title:            "Crossplay Server",
+		Width:            900,
+		Height:           760,
+		MinWidth:         520,
+		MinHeight:        480,
+		BackgroundColour: options.NewRGB(20, 24, 22),
+		AssetServer:      &assetserver.Options{Assets: frontend},
+		OnStartup:        app.startup,
+		OnShutdown:       func(context.Context) { app.server.Stop() }, // closing the window saves the world
+		Bind:             []any{app},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+}

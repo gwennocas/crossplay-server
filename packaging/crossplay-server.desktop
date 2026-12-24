@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Crossplay Server
+Comment=Run a Minecraft server for Java, Bedrock and mobile players
+Exec=crossplay-server
+Icon=crossplay-server
+Categories=Game;
+Terminal=false
