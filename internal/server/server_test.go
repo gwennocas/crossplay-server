@@ -103,7 +103,7 @@ func fakeSite(t *testing.T, version, channel string) {
 func usedServer(t *testing.T) *Server {
 	s := newServer(t)
 	fakeSite(t, "26.3", "STABLE")
-	if _, err := s.Install(); err != nil {
+	if _, err := s.Install(false); err != nil {
 		t.Fatal(err)
 	}
 	if exists(s.path("backups")) {
@@ -119,11 +119,11 @@ func usedServer(t *testing.T) *Server {
 
 func TestUpdateBacksUpFirst(t *testing.T) {
 	s := usedServer(t)
-	if m, err := s.Install(); err != nil || m != "Everything is up to date." || exists(s.path("backups")) {
+	if m, err := s.Install(false); err != nil || m != "Everything is up to date." || exists(s.path("backups")) {
 		t.Fatal("nothing should change without a new version", m, err)
 	}
 	fakeSite(t, "26.4", "STABLE")
-	m, err := s.Install()
+	m, err := s.Install(false)
 	if err != nil || !strings.Contains(m, "26.4") || read(s, "paper.jar") != "paper 26.4" || s.Status().Versions.Minecraft != "26.4" {
 		t.Fatal(m, err, read(s, "paper.jar"))
 	}
@@ -150,15 +150,26 @@ func TestUpdateBacksUpFirst(t *testing.T) {
 	}
 }
 
+func TestBetaNeedsApproval(t *testing.T) {
+	s := usedServer(t)
+	fakeSite(t, "26.4", "BETA")
+	if _, err := s.Install(false); err == nil || read(s, "paper.jar") != "paper 26.3" || s.Status().Beta != "26.4" {
+		t.Fatal("a beta should be offered, not installed", err)
+	}
+	if _, err := s.Install(true); err != nil || read(s, "paper.jar") != "paper 26.4" || s.Status().Beta != "" || len(s.backups()) != 1 {
+		t.Fatal("an approved beta should be installed, with a backup", err)
+	}
+}
+
 func TestFailedUpdateChangesNothing(t *testing.T) {
 	s := usedServer(t)
 	fakeSite(t, "26.4", "ALPHA")
-	if _, err := s.Install(); err == nil || read(s, "paper.jar") != "paper 26.3" || s.Status().Versions.Minecraft != "26.3" {
+	if _, err := s.Install(true); err == nil || read(s, "paper.jar") != "paper 26.3" || s.Status().Versions.Minecraft != "26.3" {
 		t.Fatal("a testing version should be refused", err)
 	}
 	fakeSite(t, "26.4", "STABLE")
 	os.WriteFile(s.path("backups"), nil, 0o644) // blocks creating the backup folder
-	if _, err := s.Install(); err == nil || read(s, "paper.jar") != "paper 26.3" {
+	if _, err := s.Install(false); err == nil || read(s, "paper.jar") != "paper 26.3" {
 		t.Fatal("should not update without a backup", err)
 	}
 	if read(s, "world", "level.dat") != "world" {
@@ -286,7 +297,7 @@ func TestEndToEnd(t *testing.T) {
 	ready, stopped := make(chan bool, 1), make(chan error, 1)
 	s.OnReady = func() { ready <- true }
 	s.OnStop = func(err error) { stopped <- err }
-	if _, err := s.Install(); err != nil {
+	if _, err := s.Install(false); err != nil {
 		t.Fatal(err)
 	}
 	if s.Status().Java == "" {

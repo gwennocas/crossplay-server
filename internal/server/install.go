@@ -120,10 +120,12 @@ func (s *Server) stagePlugin(project, name string) (string, error) {
 
 // Install installs or updates Paper, Geyser and Floodgate. Everything is downloaded on the side and,
 // if the server was already used, backed up before the swap: an upgraded world cannot be downgraded.
-func (s *Server) Install() (string, error) {
+// A used server only moves to a Minecraft version whose Paper is in beta if acceptBeta is set, and never to an alpha.
+func (s *Server) Install(acceptBeta bool) (string, error) {
 	if s.Running() {
 		return "", errors.New("stop the server before updating")
 	}
+	s.setBeta("")
 	before := s.Status()
 	geyser, err := s.stagePlugin("geyser", filepath.Join("plugins", "Geyser-Spigot.jar"))
 	if err != nil {
@@ -148,7 +150,12 @@ func (s *Server) Install() (string, error) {
 		return "", err
 	}
 	if build.Channel != "STABLE" {
-		if !before.FirstRun && version != before.Versions.Minecraft {
+		beta := build.Channel == "BETA"
+		if !before.FirstRun && version != before.Versions.Minecraft && !(beta && acceptBeta) {
+			if beta {
+				s.setBeta(version)
+				return "", fmt.Errorf("the server for Minecraft %s is still in beta. Nothing was changed: wait for the final version, or see Requirements to update anyway", version)
+			}
 			return "", fmt.Errorf("the server for Minecraft %s is still in testing. Nothing was changed, try again in a few days", version)
 		}
 		s.OnLine("WARNING: Paper " + version + " is still in testing. Back up your world.")

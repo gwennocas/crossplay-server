@@ -109,12 +109,12 @@ function print(text) {
   if (atEnd) c.scrollTop = c.scrollHeight
 }
 
-function row({ name, ok, detail, button, action, disabled, always }) {
+function row({ name, ok, detail, button, action, disabled, always, badge: label }) {
   const row = document.createElement('div'), text = document.createElement('div')
   row.className = 'row'
   const title = document.createElement('strong'), info = document.createElement('p'), badge = document.createElement('span')
   badge.className = ok ? 'ok' : 'missing'
-  badge.textContent = ok ? '✓ ready' : 'missing'
+  badge.textContent = label || (ok ? '✓ ready' : 'missing')
   title.append(name + ' ', badge)
   info.className = 'muted'; info.textContent = detail
   text.append(title, info); row.append(text)
@@ -191,6 +191,8 @@ function render() {
       ? { name: 'Server', ok: true, always: true, button: 'Update', action: 'server', disabled: s.running,
           detail: `Minecraft ${v.minecraft} with Geyser and Floodgate, in ${s.dir}. ${s.running ? 'Stop the server to update.' : 'Updating backs up the world first.'}` }
       : { name: 'Server', button: 'Download', action: 'server', detail: 'Paper, Geyser and Floodgate from their official sites, about 120 MB' }),
+    ...(s.beta && s.installed ? [row({ name: 'Minecraft ' + s.beta, badge: 'beta', button: 'Update anyway', action: 'beta', disabled: s.running,
+      detail: `This server version may still have bugs, and other plugins may stop working. Java players will need Minecraft ${s.beta}. The world cannot be opened in ${v.minecraft} again: to go back, you restore the backup made now and lose what is played after it.` })] : []),
     row({ name: 'Java', ok: !!s.java, button: 'Download', action: 'java', disabled: !s.installed,
       detail: s.java || (s.installed ? `Java ${v.java}, used only by this server, about 60 MB` : 'Download the server first') }),
     row(s.tailscaleInstalled
@@ -217,7 +219,7 @@ function render() {
   renderLive()
   $('status').textContent = busy === 'stop' ? 'Saving the world...'
     : busy === 'backup' ? 'Backing up the world...' : busy === 'restore' ? 'Restoring the backup...'
-    : busy === 'server' || busy === 'java' ? 'Downloading. Follow along in the console...'
+    : busy === 'server' || busy === 'beta' || busy === 'java' ? 'Downloading. Follow along in the console...'
     : s.running ? (ready ? `Running. Join with localhost:${s.javaPort} on Java ${v.minecraft}` : 'Starting... ' + s.firewallHint)
     : canStart ? 'Stopped' : 'Install the missing items below'
 }

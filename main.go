@@ -60,7 +60,9 @@ func (a *App) Install(item string) (string, error) {
 	defer a.task.Unlock()
 	switch item {
 	case "server":
-		return a.server.Install()
+		return a.server.Install(false)
+	case "beta":
+		return a.server.Install(true)
 	case "java":
 		return "", a.server.InstallJava()
 	case "tailscale":

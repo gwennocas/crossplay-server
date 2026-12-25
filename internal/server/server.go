@@ -31,6 +31,7 @@ type Server struct {
 	mu    sync.Mutex
 	stdin io.WriteCloser
 	done  chan struct{}
+	beta  string // Minecraft version that Install refused because its Paper is in beta
 
 	liveMu     sync.Mutex
 	online     []string
@@ -60,6 +61,7 @@ type Status struct {
 	Invite             string   `json:"invite"`
 	FirewallHint       string   `json:"firewallHint"`
 	Backups            []Backup `json:"backups"`
+	Beta               string   `json:"beta"` // offered with a warning
 }
 
 type StartOptions struct {
@@ -78,12 +80,21 @@ func exists(path string) bool {
 	return err == nil
 }
 
+func (s *Server) setBeta(version string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.beta = version
+}
+
 func (s *Server) Status() Status {
 	st := Status{
 		Dir: s.Dir, JavaPort: s.JavaPort, FirewallHint: firewallHint,
 		EULA: s.eulaAccepted(), FirstRun: !exists(s.path("server.properties")), Running: s.Running(),
 		Backups: s.backups(),
 	}
+	s.mu.Lock()
+	st.Beta = s.beta
+	s.mu.Unlock()
 	data, err := os.ReadFile(s.path("versions.json"))
 	st.Installed = err == nil && json.Unmarshal(data, &st.Versions) == nil && s.hasFiles()
 	if st.Installed {
