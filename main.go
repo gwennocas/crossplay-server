@@ -31,6 +31,8 @@ type App struct {
 	ctx    context.Context
 	server *server.Server
 	task   sync.Mutex // one install, start, backup or restore at a time
+
+	closing sync.Once
 }
 
 func (a *App) startup(ctx context.Context) {
@@ -119,7 +121,21 @@ func main() {
 		BackgroundColour: options.NewRGB(20, 24, 22),
 		AssetServer:      &assetserver.Options{Assets: frontend},
 		OnStartup:        app.startup,
-		OnShutdown:       func(context.Context) { app.server.Stop() }, // closing the window saves the world
+		OnBeforeClose: func(ctx context.Context) bool {
+			if !app.server.Running() {
+				return false
+			}
+			// Keep the window until the world is saved: without it nobody sees that the server is still on.
+			runtime.EventsEmit(ctx, "closing")
+			app.closing.Do(func() {
+				go func() {
+					app.server.Stop()
+					runtime.Quit(ctx)
+				}()
+			})
+			return true
+		},
+		OnShutdown: func(context.Context) { app.server.Stop() }, // closing the window saves the world
 		// Two windows on the same folder would update or restore files that the other one's server is using.
 		SingleInstanceLock: &options.SingleInstanceLock{
 			UniqueId: "crossplay-server-" + javaPort,

@@ -334,6 +334,14 @@ func TestEndToEnd(t *testing.T) {
 	if err := s.Start(StartOptions{}); err != nil {
 		t.Fatal("start after restoring", err)
 	}
+	s.Stop() // while still starting
+	if err := <-stopped; err != nil {
+		t.Error("stopping while starting", err)
+	}
+	<-ready
+	if err := s.Start(StartOptions{}); err != nil {
+		t.Fatal(err)
+	}
 	select {
 	case <-ready:
 	case err := <-stopped:

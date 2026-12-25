@@ -31,7 +31,8 @@ type Server struct {
 	mu    sync.Mutex
 	stdin io.WriteCloser
 	done  chan struct{}
-	beta  string // Minecraft version that Install refused because its Paper is in beta
+	up    chan struct{} // closed once the server accepts commands
+	beta  string        // Minecraft version that Install refused because its Paper is in beta
 
 	liveMu     sync.Mutex
 	online     []string
@@ -215,8 +216,8 @@ func (s *Server) Start(o StartOptions) error {
 		return err
 	}
 	s.resetLive()
-	s.stdin, s.done = stdin, make(chan struct{})
-	go s.watch(cmd, stdout, commands)
+	s.stdin, s.done, s.up = stdin, make(chan struct{}), make(chan struct{})
+	go s.watch(cmd, stdout, commands, s.up)
 	return nil
 }
 
@@ -227,8 +228,9 @@ func cleanLine(line string) string {
 	return strings.TrimRight(colorCode.ReplaceAllString(line, ""), "\r\n")
 }
 
-func (s *Server) watch(cmd *exec.Cmd, stdout io.Reader, commands []string) {
+func (s *Server) watch(cmd *exec.Cmd, stdout io.Reader, commands []string, up chan struct{}) {
 	reader := bufio.NewReader(stdout)
+	started := false
 	for {
 		line, err := reader.ReadString('\n')
 		if line = cleanLine(line); line != "" {
@@ -244,10 +246,12 @@ func (s *Server) watch(cmd *exec.Cmd, stdout io.Reader, commands []string) {
 				s.OnHint(hint)
 			}
 		}
-		if strings.Contains(line, "For help, type") {
+		if !started && strings.Contains(line, "For help, type") {
+			started = true
 			for _, c := range append(commands, liveQueries...) {
 				s.Send(c)
 			}
+			close(up)
 			s.OnReady()
 		}
 		if err != nil {
@@ -285,9 +289,14 @@ func (s *Server) Send(text string) error {
 // Stop asks the server to save the world and waits for it to exit.
 func (s *Server) Stop() {
 	s.mu.Lock()
-	done := s.done
+	done, up := s.done, s.up
 	s.mu.Unlock()
 	if done == nil {
+		return
+	}
+	select { // Paper loses a "stop" that arrives while it is still starting
+	case <-up:
+	case <-done:
 		return
 	}
 	s.Send("stop")

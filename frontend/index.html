@@ -217,7 +217,7 @@ function render() {
   $('restore').disabled = !!busy || s.running
   $('restore').textContent = busy === 'restore' ? 'Please wait...' : confirming ? 'Replace the current world?' : 'Restore'
   renderLive()
-  $('status').textContent = busy === 'stop' ? 'Saving the world...'
+  $('status').textContent = busy === 'stop' ? 'Saving the world and stopping. This can take a minute...'
     : busy === 'backup' ? 'Backing up the world...' : busy === 'restore' ? 'Restoring the backup...'
     : busy === 'server' || busy === 'beta' || busy === 'java' ? 'Downloading. Follow along in the console...'
     : s.running ? (ready ? `Running. Join with localhost:${s.javaPort} on Java ${v.minecraft}` : 'Starting... ' + s.firewallHint)
@@ -255,6 +255,7 @@ $('command-form').onsubmit = async event => {
   const text = $('command').value.trim()
   if (text && await send(text)) $('command').value = ''
 }
+rt.EventsOn('closing', () => { busy = 'stop'; render() })
 rt.EventsOn('line', print)
 rt.EventsOn('live', now => { live = now; if (state) renderLive() })
 rt.EventsOn('hint', hint)
