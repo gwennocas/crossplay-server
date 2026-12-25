@@ -28,7 +28,17 @@ func javaVersion(java string) int {
 	return n
 }
 
+// findJava remembers its answer: asking each Java for its version is most of the time Status takes.
 func (s *Server) findJava(minimum int) string {
+	s.javaMu.Lock()
+	defer s.javaMu.Unlock()
+	if s.javaMinimum != minimum || !exists(s.java) {
+		s.java, s.javaMinimum = s.searchJava(minimum), minimum
+	}
+	return s.java
+}
+
+func (s *Server) searchJava(minimum int) string {
 	candidates, _ := filepath.Glob(s.path("java", "*", "bin", javaBinary))
 	if java, err := exec.LookPath("java"); err == nil {
 		candidates = append(candidates, java)

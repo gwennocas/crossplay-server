@@ -37,3 +37,21 @@ Name: "{autodesktop}\Crossplay Server"; Filename: "{app}\CrossplayServer.exe"; T
 
 [Run]
 Filename: "{app}\CrossplayServer.exe"; Description: "{cm:LaunchProgram,Crossplay Server}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\CrossplayServer.exe"; Flags: nowait; Check: IsAppUpdate
+
+[Code]
+// The app updates itself with /RELAUNCH=1 and closes. Its window holds this mutex until it is gone.
+function IsAppUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Tries: Integer;
+begin
+  Result := '';
+  if IsAppUpdate then
+    for Tries := 1 to 150 do
+      if CheckForMutexes('wails-app-crossplay-server-25565sim') then Sleep(200);
+end;

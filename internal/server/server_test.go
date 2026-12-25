@@ -177,6 +177,46 @@ func TestFailedUpdateChangesNothing(t *testing.T) {
 	}
 }
 
+func TestAppUpdate(t *testing.T) {
+	digest := sha256.Sum256([]byte("new app"))
+	hash := hex.EncodeToString(digest[:])
+	var site *httptest.Server
+	site = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/file" {
+			w.Write([]byte("new app"))
+			return
+		}
+		fmt.Fprintf(w, `{"tag_name":"v1.10.0","assets":[{"name":"%s","digest":"sha256:%s","browser_download_url":"%s/file"}]}`, updateAsset, hash, site.URL)
+	}))
+	oldAPI, oldStart := releaseAPI, startUpdate
+	t.Cleanup(func() { site.Close(); releaseAPI, startUpdate = oldAPI, oldStart })
+	releaseAPI = site.URL
+	for current, want := range map[string]string{"1.9.3": "1.10.0", "1.10.0": "", "2.0.0": ""} {
+		if got, err := NewAppVersion(current); got != want || err != nil {
+			t.Error(current, got, err)
+		}
+	}
+	if _, err := NewAppVersion(""); err == nil {
+		t.Error("a copy built by hand has no version to compare")
+	}
+	if checkAppUpdate() != nil {
+		t.Skip("only the installed package updates itself on this system")
+	}
+	s, started := newServer(t), ""
+	startUpdate = func(file string) error { started = file; return nil }
+	if err := s.UpdateApp(); err != nil || started == "" || read(s, "app-update", updateAsset) != "new app" {
+		t.Fatal("should download and start the installer", started, err)
+	}
+	started, hash = "", "00"
+	if err := s.UpdateApp(); err == nil || started != "" {
+		t.Fatal("a corrupted installer must not run")
+	}
+	s.done = make(chan struct{})
+	if err := s.UpdateApp(); err == nil || !strings.Contains(err.Error(), "stop the server") {
+		t.Fatal("must not update while the server is running", err)
+	}
+}
+
 func TestLive(t *testing.T) {
 	s := newServer(t)
 	os.WriteFile(s.path("ops.json"), []byte(`[{"name":"Alex"}]`), 0o644)

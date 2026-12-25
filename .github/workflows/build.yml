@@ -25,7 +25,7 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go vet ./... && go test ./...
-      - run: go build -trimpath -tags desktop,production -ldflags "-s -w -H windowsgui" -o bin/CrossplayServer.exe .
+      - run: go build -trimpath -tags desktop,production -ldflags "-s -w -H windowsgui -X main.version=${VERSION#v}" -o bin/CrossplayServer.exe .
       - name: Build the installer
         shell: pwsh
         run: |
@@ -44,8 +44,15 @@ jobs:
           Start-Sleep 15
           $app.Refresh()
           if ($app.HasExited -or $app.MainWindowTitle -ne 'Crossplay Server') { throw 'the window did not open' }
+          # What the app does to update itself: start the installer, then quit.
+          $setup = Start-Process bin\CrossplayServer-Setup.exe '/SILENT /SUPPRESSMSGBOXES /NORESTART /RELAUNCH=1' -PassThru
           $null = $app.CloseMainWindow()
           if (-not $app.WaitForExit(20000)) { throw 'the window did not close' }
+          for ($i = 0; -not ($new = Get-Process CrossplayServer -ErrorAction SilentlyContinue) -and $i -lt 60; $i++) { Start-Sleep 1 }
+          if (-not $new) { throw 'the update did not open the app again' }
+          Start-Sleep 10
+          $null = $new.CloseMainWindow()
+          if (-not $new.WaitForExit(20000)) { throw 'the updated window did not close' }
           Start-Process "$dir\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
           for ($i = 0; (Test-Path "$dir\CrossplayServer.exe") -and $i -lt 20; $i++) { Start-Sleep 1 }
           if (Test-Path "$dir\CrossplayServer.exe") { throw 'still installed' }
@@ -65,7 +72,7 @@ jobs:
           go-version-file: go.mod
       - run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev xvfb xdotool
       - run: go vet -tags webkit2_41 ./... && go test ./...
-      - run: go build -trimpath -tags desktop,production,webkit2_41 -ldflags "-s -w" -o bin/crossplay-server .
+      - run: go build -trimpath -tags desktop,production,webkit2_41 -ldflags "-s -w -X main.version=${VERSION#v}" -o bin/crossplay-server .
       - run: sh packaging/deb.sh "${VERSION#v}"
       - run: tar -czf bin/crossplay-server-linux-amd64.tar.gz -C bin crossplay-server -C .. LICENSE
       - name: Install and open

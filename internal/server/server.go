@@ -34,6 +34,10 @@ type Server struct {
 	up    chan struct{} // closed once the server accepts commands
 	beta  string        // Minecraft version that Install refused because its Paper is in beta
 
+	javaMu      sync.Mutex
+	java        string
+	javaMinimum int
+
 	liveMu     sync.Mutex
 	online     []string
 	operators  map[string]bool
@@ -59,7 +63,7 @@ type Status struct {
 	FirstRun           bool     `json:"firstRun"`
 	Running            bool     `json:"running"`
 	JavaPort           string   `json:"javaPort"`
-	Invite             string   `json:"invite"`
+	BedrockPort        string   `json:"bedrockPort"`
 	FirewallHint       string   `json:"firewallHint"`
 	Backups            []Backup `json:"backups"`
 	Beta               string   `json:"beta"` // offered with a warning
@@ -89,7 +93,7 @@ func (s *Server) setBeta(version string) {
 
 func (s *Server) Status() Status {
 	st := Status{
-		Dir: s.Dir, JavaPort: s.JavaPort, FirewallHint: firewallHint,
+		Dir: s.Dir, JavaPort: s.JavaPort, BedrockPort: s.BedrockPort, FirewallHint: firewallHint,
 		EULA: s.eulaAccepted(), FirstRun: !exists(s.path("server.properties")), Running: s.Running(),
 		Backups: s.backups(),
 	}
@@ -105,25 +109,7 @@ func (s *Server) Status() Status {
 		st.TailscaleInstalled = true
 		st.IP = tailscaleIP(program)
 	}
-	if st.Installed && st.IP != "" {
-		st.Invite = s.invite(st.IP, st.Versions.Minecraft)
-	}
 	return st
-}
-
-func (s *Server) invite(ip, version string) string {
-	return fmt.Sprintf(`HOW TO JOIN THE SERVER
-
-1. Install Tailscale (https://tailscale.com/download), join the network of the person who invited you, and keep it on while you play. It does not work on consoles.
-2. Turn off any other VPN: it blocks the connection.
-3. Join from Minecraft:
-   Java: version %[2]s, address %[1]s:%[3]s
-   Bedrock/mobile: address %[1]s, port %[4]s
-
-Can't join from Java on Windows? Run this in PowerShell on YOUR computer:
-   Test-NetConnection %[1]s -Port %[3]s
-If TcpTestSucceeded is False, the cause is another VPN, an antivirus, or Tailscale being off.
-`, ip, version, s.JavaPort, s.BedrockPort)
 }
 
 func (s *Server) eulaAccepted() bool {

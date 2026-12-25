@@ -22,11 +22,13 @@ NixOS cannot run these files: [build it there](#build-on-linux).
 
 1. Open the app and click the button next to anything that is missing.
 2. Accept the Minecraft EULA and click **Start server**.
-3. Click **Copy** and send the instructions to your friends. They need [Tailscale](https://tailscale.com/download) in your network, which does not work on consoles.
+3. Under **Invite a friend**, get a Tailscale link, choose what your friend plays on, click **Copy message** and send it. [Tailscale](https://tailscale.com/download) does not work on consoles.
 
 The server is on only while the app is open. Closing the window saves the world and stops it.
-There is no whitelist: anyone in your Tailscale network can join.
+There is no whitelist: anyone in your Tailscale network, or with whom you shared this computer, can join.
 Uninstalling the app keeps your worlds.
+
+The app tells you when it has a new version: stop the server and click **Update app**. This works for the Windows installer and the `.deb` package.
 
 ## Build on Windows
 
@@ -80,5 +82,5 @@ Push a tag such as `v1.0.1`. GitHub Actions tests, builds and publishes the file
 
 ## License
 
-[Apache 2.0](LICENSE). Not affiliated with Mojang, Microsoft, PaperMC, GeyserMC or Tailscale.
+[Apache 2.0](LICENSE). The Iosevka font has [its own license](frontend/iosevka-LICENSE.txt). Not affiliated with Mojang, Microsoft, PaperMC, GeyserMC or Tailscale.
 Their programs are downloaded from their own sites and keep their own licenses.

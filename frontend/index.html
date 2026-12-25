@@ -5,30 +5,44 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Crossplay Server</title>
 <style>
-  :root { color-scheme: dark; --bg:#141816; --panel:#1d2320; --border:#39433d; --text:#e9efeb; --muted:#a9b6ae; --green:#6fcf7f; --yellow:#f0c35a; --red:#ff8f85; }
+  /* Colors: Gruber Darker. Font: Iosevka, see iosevka-LICENSE.txt. */
+  @font-face { font-family:Iosevka; font-weight:400; src:url(iosevka-400.woff2) format("woff2"); }
+  @font-face { font-family:Iosevka; font-weight:700; src:url(iosevka-700.woff2) format("woff2"); }
+  :root { color-scheme: dark; --bg:#181818; --panel:#282828; --border:#484848; --text:#e4e4ef; --muted:#95a99f; --yellow:#ffdd33; --green:#73c936; --brown:#cc8c3c; --blue:#96a6c8; --red:#ff4f58; }
   * { box-sizing: border-box; }
-  body { margin:0; padding:24px; background:var(--bg); color:var(--text); font:15px/1.5 system-ui, sans-serif; }
-  main { max-width:820px; margin:auto; display:grid; gap:20px; }
-  h1 { font-size:22px; margin:0; } h2 { font-size:15px; margin:0 0 8px; } p { margin:0; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 Iosevka, Consolas, monospace; }
+  main { max-width:860px; margin:auto; padding:0 24px 24px; display:grid; grid-template-columns:minmax(0,1fr); gap:24px; }
+  h1 { font-size:20px; margin:0; color:var(--yellow); } h2 { font-size:16px; margin:0 0 6px; color:var(--yellow); } p { margin:0; }
   .muted { color:var(--muted); }
-  section { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:16px; }
+  section { border-top:1px solid var(--border); padding-top:14px; }
   header, .row { display:flex; align-items:center; justify-content:space-between; gap:16px; }
-  .row { padding:10px 0; } .row + .row { border-top:1px solid var(--border); }
+  header { position:sticky; top:0; z-index:1; margin:0 -24px; padding:12px 24px; background:var(--panel); }
+  .row { padding:8px 0; } .row + .row { border-top:1px solid var(--panel); }
   .row > div { min-width:0; overflow-wrap:anywhere; }
-  .ok { color:var(--green); } .missing { color:var(--yellow); }
-  button { font:inherit; font-weight:600; padding:8px 16px; border-radius:6px; border:1px solid var(--border); background:#2b342f; color:var(--text); cursor:pointer; flex:none; }
-  button:hover:not(:disabled) { background:#36423b; }
+  .ok { color:var(--green); } .missing { color:var(--brown); }
+  button, input[type=text], select { font:inherit; padding:6px 12px; border-radius:0; border:1px solid var(--border); color:var(--text); min-width:0; }
+  button { background:var(--panel); cursor:pointer; flex:none; }
+  button:hover:not(:disabled) { border-color:var(--yellow); color:var(--yellow); }
   button:disabled { opacity:.5; cursor:default; }
-  button.primary { background:var(--green); border-color:var(--green); color:#0d1a10; }
-  button.primary:hover:not(:disabled) { background:#8be099; }
-  :focus-visible { outline:2px solid var(--green); outline-offset:2px; }
+  button.primary { background:var(--yellow); border-color:var(--yellow); color:#181818; font-weight:700; }
+  button.primary:hover:not(:disabled) { background:#ffe766; color:#181818; }
+  input[type=text], select { background:var(--bg); }
+  input[type=checkbox] { accent-color:var(--yellow); }
+  :focus-visible { outline:2px solid var(--yellow); outline-offset:2px; }
   label { display:flex; gap:8px; align-items:baseline; padding:4px 0; }
-  input[type=text], select { font:inherit; padding:8px 10px; border-radius:6px; border:1px solid var(--border); background:var(--bg); color:var(--text); min-width:0; }
   .actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; } .actions label { padding:0; align-items:center; }
-  #hints { margin:0; padding-left:20px; color:var(--yellow); overflow-wrap:anywhere; }
-  a { color:var(--green); }
-  pre { margin:0; font:13px/1.5 ui-monospace, Consolas, monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
-  #console { height:220px; overflow:auto; background:var(--bg); border-radius:6px; padding:10px; }
+  #friend { border:0; margin:10px 0; padding:0; display:flex; flex-wrap:wrap; } #friend legend { padding:0 0 4px; }
+  #friend label { position:relative; padding:6px 14px; border:1px solid var(--border); margin-right:-1px; cursor:pointer; }
+  #friend input { position:absolute; opacity:0; }
+  #friend label:has(:checked) { background:var(--yellow); color:#181818; font-weight:700; }
+  #friend label:has(:focus-visible) { outline:2px solid var(--yellow); outline-offset:2px; z-index:1; }
+  #link { flex:1; min-width:220px; }
+  #invite { margin:10px 0; padding:12px; background:var(--panel); }
+  #hints { margin:0; padding-left:20px; color:var(--brown); overflow-wrap:anywhere; } #hints:empty { display:none; }
+  a { color:var(--blue); }
+  pre { margin:0; font:inherit; white-space:pre-wrap; overflow-wrap:anywhere; }
+  #console { height:240px; overflow:auto; font-size:14px; background:var(--bg); border:1px solid var(--border); padding:10px; }
+  .warn { color:var(--brown); } .error { color:var(--red); } .typed { color:var(--yellow); }
   form { display:flex; gap:8px; margin-top:8px; } form input { flex:1; }
   #error { color:var(--red); } #notice { color:var(--green); overflow-wrap:anywhere; } #error:empty, #notice:empty { display:none; }
   [hidden] { display:none !important; }
@@ -61,8 +75,16 @@
   </section>
 
   <section id="invite-section" aria-labelledby="invite-title" hidden>
-    <div class="row"><h2 id="invite-title">Send this to your friends</h2><button id="copy">Copy</button></div>
+    <h2 id="invite-title">Invite a friend</h2>
+    <div class="row"><p>1. Get a link that lets them reach this computer: on the Tailscale page, open the menu next to it and choose <strong>Share</strong>.</p><button id="share">Open Tailscale</button></div>
+    <div class="actions"><label for="link">2. Paste the link</label><input type="text" id="link" placeholder="https://login.tailscale.com/..." autocomplete="off" spellcheck="false"></div>
+    <fieldset id="friend"><legend>3. They play on</legend>
+      <label><input type="radio" name="friend" value="java" checked>Java</label>
+      <label><input type="radio" name="friend" value="bedrock">Bedrock on Windows</label>
+      <label><input type="radio" name="friend" value="mobile">Phone or tablet</label>
+    </fieldset>
     <pre id="invite"></pre>
+    <button id="copy" class="primary">Copy message</button>
   </section>
 
   <section id="players-section" aria-labelledby="players-title" hidden>
@@ -104,7 +126,10 @@ let state, busy = '', ready = false, live = { players: [], rules: {} }, confirmi
 
 function print(text) {
   const c = $('console'), atEnd = c.scrollHeight - c.scrollTop - c.clientHeight < 30
-  c.append(text + '\n')
+  const line = document.createElement('span')
+  line.className = text.startsWith('> ') ? 'typed' : /\b(ERROR|FATAL)\]/.test(text) ? 'error' : /\bWARN\]/.test(text) ? 'warn' : ''
+  line.textContent = text + '\n'
+  c.append(line)
   while (c.childNodes.length > 1000) c.firstChild.remove()
   if (atEnd) c.scrollTop = c.scrollHeight
 }
@@ -114,7 +139,7 @@ function row({ name, ok, detail, button, action, disabled, always, badge: label 
   row.className = 'row'
   const title = document.createElement('strong'), info = document.createElement('p'), badge = document.createElement('span')
   badge.className = ok ? 'ok' : 'missing'
-  badge.textContent = label || (ok ? '✓ ready' : 'missing')
+  badge.textContent = label || (ok ? 'ready' : 'missing')
   title.append(name + ' ', badge)
   info.className = 'muted'; info.textContent = detail
   text.append(title, info); row.append(text)
@@ -174,6 +199,22 @@ function renderLive() {
   $('difficulty').value = difficulty || ''
 }
 
+// One short message per kind of player, so nobody has to find their part in a long text.
+function inviteText() {
+  const s = state, kind = document.querySelector('[name=friend]:checked').value, link = $('link').value.trim()
+  const join = kind === 'java'
+    ? `Open Minecraft Java ${s.versions.minecraft}, go to Multiplayer > Direct Connection and join:\n   ${s.ip}:${s.javaPort}`
+    : `Open Minecraft, go to Play > Servers > Add Server and fill in:\n   Address: ${s.ip}\n   Port: ${s.bedrockPort}`
+  return `Come play on my Minecraft server!
+
+1. Install Tailscale${kind === 'mobile' ? ' from your app store' : ''} and sign in: https://tailscale.com/download
+2. Accept my invite: ${link || 'I will send you a Tailscale link'}
+3. Turn off any other VPN and keep Tailscale on while you play.
+4. ${join}
+
+Can't connect? Check that Tailscale says Connected and use the address it shows for my computer.`
+}
+
 function hint(text) {
   const list = $('hints')
   for (const old of [...list.children]) if (old.dataset.text === text) old.remove()
@@ -197,7 +238,11 @@ function render() {
       detail: s.java || (s.installed ? `Java ${v.java}, used only by this server, about 60 MB` : 'Download the server first') }),
     row(s.tailscaleInstalled
       ? { name: 'Tailscale', ok: !!s.ip, button: 'Sign in', action: 'signin', detail: s.ip || 'Installed, but not signed in' }
-      : { name: 'Tailscale', button: 'Install', action: 'tailscale', detail: 'Lets your friends join over the internet. Without it, only you can play' }))
+      : { name: 'Tailscale', button: 'Install', action: 'tailscale', detail: 'Lets your friends join over the internet. Without it, only you can play' }),
+    s.newAppVersion
+      ? row({ name: 'This app', badge: s.newAppVersion + ' available', button: 'Update app', action: 'app', disabled: s.running,
+          detail: `You have ${s.appVersion}. ${s.running ? 'Stop the server to update.' : 'The app closes, updates and opens again. Your world stays as it is.'}` })
+      : row({ name: 'This app', ok: true, always: !!s.appVersion, badge: s.appVersion || 'built by hand', button: 'Check for updates', action: 'check', detail: 'Crossplay Server' }))
   $('options').hidden = !canStart || s.running || (s.eula && !s.firstRun)
   $('eula-row').hidden = s.eula
   $('first-run').hidden = !s.firstRun
@@ -205,8 +250,8 @@ function render() {
   $('toggle').className = s.running ? '' : 'primary'
   $('toggle').disabled = !!busy || !canStart || (!s.running && !s.eula && !$('eula').checked)
   $('command').disabled = $('send').disabled = !s.running
-  $('invite-section').hidden = !s.invite
-  $('invite').textContent = s.invite
+  $('invite-section').hidden = !(s.installed && s.ip)
+  if (s.ip) $('invite').textContent = inviteText()
   $('backups-section').hidden = !s.installed || (s.firstRun && !s.backups.length)
   $('backup').disabled = !!busy || s.firstRun || (s.running && !ready)
   $('backup').textContent = busy === 'backup' ? 'Please wait...' : 'Back up now'
@@ -219,6 +264,7 @@ function render() {
   renderLive()
   $('status').textContent = busy === 'stop' ? 'Saving the world and stopping. This can take a minute...'
     : busy === 'backup' ? 'Backing up the world...' : busy === 'restore' ? 'Restoring the backup...'
+    : busy === 'app' ? 'Updating the app. It will close and open again...' : busy === 'check' ? 'Checking for a new version of the app...'
     : busy === 'server' || busy === 'beta' || busy === 'java' ? 'Downloading. Follow along in the console...'
     : s.running ? (ready ? `Running. Join with localhost:${s.javaPort} on Java ${v.minecraft}` : 'Starting... ' + s.firewallHint)
     : canStart ? 'Stopped' : 'Install the missing items below'
@@ -249,7 +295,9 @@ for (const box of document.querySelectorAll('[data-rule]')) box.onchange = () =>
 $('difficulty').onchange = () => send('difficulty ' + $('difficulty').value)
 $('eula').onchange = render
 $('eula-link').onclick = event => { event.preventDefault(); rt.BrowserOpenURL('https://aka.ms/MinecraftEULA') }
-$('copy').onclick = async () => { await rt.ClipboardSetText(state.invite); $('copy').textContent = 'Copied'; setTimeout(() => $('copy').textContent = 'Copy', 2000) }
+$('share').onclick = () => rt.BrowserOpenURL('https://login.tailscale.com/admin/machines')
+$('friend').onchange = $('link').oninput = () => { $('invite').textContent = inviteText() }
+$('copy').onclick = async () => { await rt.ClipboardSetText(inviteText()); $('copy').textContent = 'Copied'; setTimeout(() => $('copy').textContent = 'Copy message', 2000) }
 $('command-form').onsubmit = async event => {
   event.preventDefault()
   const text = $('command').value.trim()
@@ -262,6 +310,7 @@ rt.EventsOn('hint', hint)
 rt.EventsOn('ready', () => { ready = true; $('hints').replaceChildren(); refresh() })
 rt.EventsOn('stopped', error => { ready = false; if (error) $('error').textContent = `The server stopped with an error. Check the console. (${error})`; refresh() })
 refresh()
+app.CheckUpdate().then(refresh, () => {}) // offline: the button still works later
 </script>
 </body>
 </html>

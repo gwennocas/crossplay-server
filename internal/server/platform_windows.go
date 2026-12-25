@@ -12,6 +12,7 @@ const (
 	javaBinary     = "java.exe"
 	firewallHint   = "If Windows asks about the firewall, allow private networks."
 	createNoWindow = 0x08000000
+	updateAsset    = "CrossplayServer-Setup.exe"
 )
 
 // Windows' own tar opens zip files; Git's tar, which may come first in PATH, does not.
@@ -33,6 +34,13 @@ func javaDirs() []string {
 }
 
 func checkJavaDownload(int) error { return nil }
+
+func checkAppUpdate() error { return nil }
+
+// The installer waits for this app to close, replaces it and opens the new one.
+var startUpdate = func(file string) error { // replaced in tests
+	return command(file, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RELAUNCH=1").Start()
+}
 
 func findTailscale() string {
 	if program, err := exec.LookPath("tailscale"); err == nil {

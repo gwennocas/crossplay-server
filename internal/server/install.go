@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -127,11 +128,15 @@ func (s *Server) Install(acceptBeta bool) (string, error) {
 	}
 	s.setBeta("")
 	before := s.Status()
+	// Floodgate downloads next to the others. Paper has to wait for Geyser, which says the version.
+	var floodgate string
+	var floodgateErr error
+	var pending sync.WaitGroup
+	pending.Go(func() {
+		floodgate, floodgateErr = s.stagePlugin("floodgate", filepath.Join("plugins", "floodgate-spigot.jar"))
+	})
+	defer pending.Wait() // a failed install must not leave a download running behind the next one
 	geyser, err := s.stagePlugin("geyser", filepath.Join("plugins", "Geyser-Spigot.jar"))
-	if err != nil {
-		return "", err
-	}
-	floodgate, err := s.stagePlugin("floodgate", filepath.Join("plugins", "floodgate-spigot.jar"))
 	if err != nil {
 		return "", err
 	}
@@ -172,6 +177,9 @@ func (s *Server) Install(acceptBeta bool) (string, error) {
 	}
 	if err := getJSON(paperAPI+version, &requirements); err != nil {
 		return "", err
+	}
+	if pending.Wait(); floodgateErr != nil {
+		return "", floodgateErr
 	}
 
 	var changed []string

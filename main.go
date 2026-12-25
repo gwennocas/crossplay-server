@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 
 	"crossplay-server/internal/server"
 
@@ -20,6 +21,8 @@ import (
 //go:embed frontend
 var frontend embed.FS
 
+var version = "" // set at build time in releases
+
 // Set at build time (-ldflags -X) to test next to a running server.
 var (
 	dir         = ""
@@ -31,6 +34,8 @@ type App struct {
 	ctx    context.Context
 	server *server.Server
 	task   sync.Mutex // one install, start, backup or restore at a time
+
+	newVersion atomic.Value // string
 
 	closing sync.Once
 }
@@ -52,7 +57,28 @@ func (a *App) startup(ctx context.Context) {
 
 var errBusy = errors.New("wait for the current task to finish")
 
-func (a *App) Status() server.Status { return a.server.Status() }
+type Status struct {
+	server.Status
+	AppVersion    string `json:"appVersion"`
+	NewAppVersion string `json:"newAppVersion"`
+}
+
+func (a *App) Status() Status {
+	found, _ := a.newVersion.Load().(string)
+	return Status{a.server.Status(), version, found}
+}
+
+func (a *App) CheckUpdate() (string, error) {
+	found, err := server.NewAppVersion(version)
+	if err != nil {
+		return "", err
+	}
+	a.newVersion.Store(found)
+	if found == "" {
+		return "This is the latest version of the app.", nil
+	}
+	return "Version " + found + " of the app is available.", nil
+}
 
 // Install only runs from the button of each item: that click is the user's approval.
 func (a *App) Install(item string) (string, error) {
@@ -65,6 +91,14 @@ func (a *App) Install(item string) (string, error) {
 		return a.server.Install(false)
 	case "beta":
 		return a.server.Install(true)
+	case "check":
+		return a.CheckUpdate()
+	case "app":
+		if err := a.server.UpdateApp(); err != nil {
+			return "", err
+		}
+		runtime.Quit(a.ctx)
+		return "", nil
 	case "java":
 		return "", a.server.InstallJava()
 	case "tailscale":
@@ -118,7 +152,7 @@ func main() {
 		Height:           760,
 		MinWidth:         520,
 		MinHeight:        480,
-		BackgroundColour: options.NewRGB(20, 24, 22),
+		BackgroundColour: options.NewRGB(24, 24, 24),
 		AssetServer:      &assetserver.Options{Assets: frontend},
 		OnStartup:        app.startup,
 		OnBeforeClose: func(ctx context.Context) bool {
