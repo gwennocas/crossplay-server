@@ -120,7 +120,20 @@ func main() {
 		AssetServer:      &assetserver.Options{Assets: frontend},
 		OnStartup:        app.startup,
 		OnShutdown:       func(context.Context) { app.server.Stop() }, // closing the window saves the world
-		Bind:             []any{app},
+		// Two windows on the same folder would update or restore files that the other one's server is using.
+		SingleInstanceLock: &options.SingleInstanceLock{
+			UniqueId: "crossplay-server-" + javaPort,
+			OnSecondInstanceLaunch: func(options.SecondInstanceData) {
+				if app.ctx == nil { // still opening
+					return
+				}
+				if runtime.WindowIsMinimised(app.ctx) {
+					runtime.WindowUnminimise(app.ctx)
+				}
+				runtime.WindowShow(app.ctx)
+			},
+		},
+		Bind: []any{app},
 	})
 	if err != nil {
 		log.Fatal(err)
