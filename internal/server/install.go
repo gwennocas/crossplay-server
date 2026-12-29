@@ -192,7 +192,7 @@ func (s *Server) Install(acceptBeta bool) (string, error) {
 	if len(changed) == 0 {
 		message = "Everything is up to date."
 	} else if !before.FirstRun {
-		backup, err := s.backup()
+		backup, err := s.backup("")
 		if err != nil {
 			return "", fmt.Errorf("the backup failed, so nothing was updated: %w", err)
 		}

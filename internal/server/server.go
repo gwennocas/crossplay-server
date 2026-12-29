@@ -34,6 +34,8 @@ type Server struct {
 	up    chan struct{} // closed once the server accepts commands
 	beta  string        // Minecraft version that Install refused because its Paper is in beta
 
+	backingUp sync.Mutex // held while the world is copied
+
 	javaMu      sync.Mutex
 	java        string
 	javaMinimum int
@@ -53,20 +55,21 @@ type Versions struct {
 }
 
 type Status struct {
-	Dir                string   `json:"dir"`
-	Installed          bool     `json:"installed"`
-	Versions           Versions `json:"versions"`
-	Java               string   `json:"java"`
-	TailscaleInstalled bool     `json:"tailscaleInstalled"`
-	IP                 string   `json:"ip"`
-	EULA               bool     `json:"eula"`
-	FirstRun           bool     `json:"firstRun"`
-	Running            bool     `json:"running"`
-	JavaPort           string   `json:"javaPort"`
-	BedrockPort        string   `json:"bedrockPort"`
-	FirewallHint       string   `json:"firewallHint"`
-	Backups            []Backup `json:"backups"`
-	Beta               string   `json:"beta"` // offered with a warning
+	Dir                string     `json:"dir"`
+	Installed          bool       `json:"installed"`
+	Versions           Versions   `json:"versions"`
+	Java               string     `json:"java"`
+	TailscaleInstalled bool       `json:"tailscaleInstalled"`
+	IP                 string     `json:"ip"`
+	EULA               bool       `json:"eula"`
+	FirstRun           bool       `json:"firstRun"`
+	Running            bool       `json:"running"`
+	JavaPort           string     `json:"javaPort"`
+	BedrockPort        string     `json:"bedrockPort"`
+	FirewallHint       string     `json:"firewallHint"`
+	Backups            []Backup   `json:"backups"`
+	AutoBackup         AutoBackup `json:"autoBackup"`
+	Beta               string     `json:"beta"` // offered with a warning
 }
 
 type StartOptions struct {
@@ -95,7 +98,7 @@ func (s *Server) Status() Status {
 	st := Status{
 		Dir: s.Dir, JavaPort: s.JavaPort, BedrockPort: s.BedrockPort, FirewallHint: firewallHint,
 		EULA: s.eulaAccepted(), FirstRun: !exists(s.path("server.properties")), Running: s.Running(),
-		Backups: s.backups(),
+		Backups: s.backups(), AutoBackup: s.autoBackup(),
 	}
 	s.mu.Lock()
 	st.Beta = s.beta
@@ -285,6 +288,8 @@ func (s *Server) Stop() {
 	case <-done:
 		return
 	}
+	s.backingUp.Lock() // stopping saves the world, which would change it halfway through a copy
 	s.Send("stop")
+	s.backingUp.Unlock()
 	<-done
 }

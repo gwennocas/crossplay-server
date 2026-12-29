@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -316,6 +317,57 @@ func TestRestore(t *testing.T) {
 }
 
 // If one file can't be moved, everything goes back to where it was.
+func TestAutoBackup(t *testing.T) {
+	s := usedServer(t)
+	for _, bad := range []AutoBackup{{true, 0, 10}, {true, 60, 0}} {
+		if s.SetAutoBackup(bad) == nil {
+			t.Fatal("accepted", bad)
+		}
+	}
+	if err := s.SetAutoBackup(AutoBackup{On: true, Minutes: 90, Keep: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if s.AutoBackupDue() {
+		t.Fatal("the server is off")
+	}
+	s.done, s.up = make(chan struct{}), make(chan struct{})
+	if s.AutoBackupDue() {
+		t.Fatal("the server is still starting")
+	}
+	close(s.up)
+	if !s.AutoBackupDue() {
+		t.Fatal("the first one is due right away")
+	}
+	s.done = nil // from here on there is no console to talk to
+	if _, err := s.Backup(); err != nil {
+		t.Fatal(err)
+	}
+	manual := s.backups()[0].Name
+	os.WriteFile(s.path("backups", "2020-01-01_00-00-00_auto.zip"), nil, 0o644)
+	os.WriteFile(s.path("backups", "2020-01-02_00-00-00_auto.zip"), nil, 0o644)
+	if err := s.RunAutoBackup(); err != nil {
+		t.Fatal(err)
+	}
+	made := s.automaticBackups()
+	if len(made) != 2 || made[1].Name != "2020-01-02_00-00-00_auto.zip" || !exists(s.path("backups", manual)) {
+		t.Fatal("should delete only the oldest automatic one", s.backups())
+	}
+	s.done = make(chan struct{})
+	if s.AutoBackupDue() {
+		t.Fatal("one was just made")
+	}
+	old := time.Now().Add(-91 * time.Minute)
+	os.Chtimes(s.path("backups", made[0].Name), old, old)
+	if !s.AutoBackupDue() {
+		t.Fatal("the interval has passed")
+	}
+	s.done = nil
+	s.SetAutoBackup(AutoBackup{On: true, Minutes: 5, Keep: 7})
+	if _, err := s.Restore(manual); err != nil || s.autoBackup().Keep != 7 {
+		t.Fatal("restoring must keep the settings", err, s.autoBackup())
+	}
+}
+
 func TestSwapUndoes(t *testing.T) {
 	s := usedServer(t)
 	dir := s.path("staging")
@@ -360,6 +412,9 @@ func TestEndToEnd(t *testing.T) {
 	}
 	if _, err := s.Backup(); err != nil {
 		t.Error("backup while running", err)
+	}
+	if err := errors.Join(s.SetAutoBackup(AutoBackup{On: true, Minutes: 60, Keep: 1}), s.RunAutoBackup()); err != nil || len(s.automaticBackups()) != 1 || s.AutoBackupDue() {
+		t.Error("automatic backup while running", err)
 	}
 	if live := s.Live(); live.Rules["keep_inventory"] != "true" || live.Rules["players_sleeping_percentage"] == "" || live.Difficulty != "normal" {
 		t.Error("did not read the rules from the console", live)

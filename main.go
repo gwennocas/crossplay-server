@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"crossplay-server/internal/server"
 
@@ -53,6 +54,26 @@ func (a *App) startup(ctx context.Context) {
 		}
 		runtime.EventsEmit(ctx, "stopped", text)
 	}
+	go a.autoBackups()
+}
+
+func (a *App) autoBackups() {
+	for range time.Tick(10 * time.Second) {
+		if !a.server.AutoBackupDue() || !a.task.TryLock() {
+			continue
+		}
+		err := a.server.RunAutoBackup()
+		a.task.Unlock()
+		runtime.EventsEmit(a.ctx, "backed-up")
+		if err != nil {
+			runtime.EventsEmit(a.ctx, "hint", "The automatic backup failed and will be tried again in 5 minutes: "+err.Error())
+			time.Sleep(5 * time.Minute)
+		}
+	}
+}
+
+func (a *App) SetAutoBackup(settings server.AutoBackup) error {
+	return a.server.SetAutoBackup(settings)
 }
 
 var errBusy = errors.New("wait for the current task to finish")

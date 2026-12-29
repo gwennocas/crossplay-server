@@ -37,7 +37,11 @@ func (s *Server) backups() []Backup {
 }
 
 // Backup copies the world, even while people play: the server holds its writes until the copy is done.
-func (s *Server) Backup() (string, error) {
+func (s *Server) Backup() (string, error) { return s.makeBackup("") }
+
+func (s *Server) makeBackup(suffix string) (string, error) {
+	s.backingUp.Lock()
+	defer s.backingUp.Unlock()
 	if !exists(s.path("server.properties")) {
 		return "", errors.New("there is no world to back up yet")
 	}
@@ -53,7 +57,7 @@ func (s *Server) Backup() (string, error) {
 			return "", errors.New("the server took too long to save the world, so no backup was made")
 		}
 	}
-	target, err := s.backup()
+	target, err := s.backup(suffix)
 	if err != nil {
 		return "", err
 	}
@@ -61,12 +65,12 @@ func (s *Server) Backup() (string, error) {
 }
 
 // backup saves the world, settings and programs, so everything can be rolled back together.
-func (s *Server) backup() (string, error) {
+func (s *Server) backup(suffix string) (string, error) {
 	s.OnLine("Backing up the world...")
 	if err := os.MkdirAll(s.path("backups"), 0o755); err != nil {
 		return "", err
 	}
-	name := func() string { return s.path("backups", time.Now().Format("2006-01-02_15-04-05")+".zip") }
+	name := func() string { return s.path("backups", time.Now().Format("2006-01-02_15-04-05")+suffix+".zip") }
 	target := name()
 	for exists(target) { // never overwrite a backup made in the same second
 		time.Sleep(100 * time.Millisecond)
@@ -137,7 +141,7 @@ func (s *Server) Restore(name string) (string, error) {
 	}
 	message := "Backup " + name + " restored."
 	if exists(s.path("server.properties")) {
-		current, err := s.backup()
+		current, err := s.backup("")
 		if err != nil {
 			return "", fmt.Errorf("the current world could not be backed up, so nothing was changed: %w", err)
 		}

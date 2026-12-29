@@ -20,13 +20,14 @@
   .row { padding:8px 0; } .row + .row { border-top:1px solid var(--panel); }
   .row > div { min-width:0; overflow-wrap:anywhere; }
   .ok { color:var(--green); } .missing { color:var(--brown); }
-  button, input[type=text], select { font:inherit; padding:6px 12px; border-radius:0; border:1px solid var(--border); color:var(--text); min-width:0; }
+  button, input[type=text], input[type=number], select { font:inherit; padding:6px 12px; border-radius:0; border:1px solid var(--border); color:var(--text); min-width:0; }
   button { background:var(--panel); cursor:pointer; flex:none; }
   button:hover:not(:disabled) { border-color:var(--yellow); color:var(--yellow); }
   button:disabled { opacity:.5; cursor:default; }
   button.primary { background:var(--yellow); border-color:var(--yellow); color:#181818; font-weight:700; }
   button.primary:hover:not(:disabled) { background:#ffe766; color:#181818; }
-  input[type=text], select { background:var(--bg); }
+  input[type=text], input[type=number], select { background:var(--bg); }
+  input[type=number] { width:84px; }
   input[type=checkbox] { accent-color:var(--yellow); }
   :focus-visible { outline:2px solid var(--yellow); outline-offset:2px; }
   label { display:flex; gap:8px; align-items:baseline; padding:4px 0; }
@@ -110,6 +111,14 @@
 
   <section id="backups-section" aria-labelledby="backups-title" hidden>
     <div class="row"><div><h2 id="backups-title">Backups</h2><p class="muted">You can back up while people play. To restore one, stop the server first.</p></div><button id="backup">Back up now</button></div>
+    <form id="auto-form" class="actions">
+      <label><input type="checkbox" id="auto-on">Back up automatically</label>
+      <label for="auto-every">every</label><input type="number" id="auto-every" min="1" step="1" required>
+      <select id="auto-unit" aria-label="Unit"><option value="1">minutes</option><option value="60">hours</option></select>
+      <label for="auto-keep">keep the newest</label><input type="number" id="auto-keep" min="1" max="1000" step="1" required>
+      <button id="auto-save">Save</button>
+    </form>
+    <p id="auto-info" class="muted"></p>
     <div id="restore-row" class="row"><div><label for="backups">Go back to</label> <select id="backups"></select></div><button id="restore">Restore</button></div>
   </section>
 
@@ -215,6 +224,11 @@ function inviteText() {
 Can't connect? Check that Tailscale says Connected and use the address it shows for my computer.`
 }
 
+function showAuto() {
+  const { on, minutes, keep } = state.autoBackup, unit = minutes % 60 ? 1 : 60
+  $('auto-on').checked = on; $('auto-every').value = minutes / unit; $('auto-unit').value = unit; $('auto-keep').value = keep
+}
+
 function hint(text) {
   const list = $('hints')
   for (const old of [...list.children]) if (old.dataset.text === text) old.remove()
@@ -256,8 +270,10 @@ function render() {
   $('backup').disabled = !!busy || s.firstRun || (s.running && !ready)
   $('backup').textContent = busy === 'backup' ? 'Please wait...' : 'Back up now'
   $('restore-row').hidden = !s.backups.length
+  const auto = s.backups.filter(b => b.name.endsWith('_auto.zip')), used = Math.ceil(s.backups.reduce((sum, b) => sum + b.size, 0) / 1e6)
+  $('auto-info').textContent = `Runs while the server is on. Past the limit, the oldest automatic backup is deleted; the others never are. Now: ${auto.length} automatic, ${s.backups.length} in total, ${used} MB.`
   const newest = s.backups[0]?.name, isNew = $('backups').options[0]?.value !== newest
-  fill($('backups'), s.backups.map(b => [b.name, `${b.name.replace('.zip', '').replace('_', ' ')} (${Math.ceil(b.size / 1e6)} MB)`]))
+  fill($('backups'), s.backups.map(b => [b.name, `${b.name.replace('.zip', '').replace('_auto', ' automatic').replace('_', ' ')} (${Math.ceil(b.size / 1e6)} MB)`]))
   if (isNew && newest) $('backups').value = newest
   $('restore').disabled = !!busy || s.running
   $('restore').textContent = busy === 'restore' ? 'Please wait...' : confirming ? 'Replace the current world?' : 'Restore'
@@ -287,6 +303,14 @@ $('restore').onclick = () => {
   confirming = true; render()
 }
 $('restore').onblur = $('backups').onchange = () => { if (confirming) { confirming = false; render() } }
+$('auto-form').onsubmit = event => {
+  event.preventDefault()
+  const settings = { on: $('auto-on').checked, minutes: $('auto-every').value * $('auto-unit').value, keep: Number($('auto-keep').value) }
+  run('auto', async () => {
+    await app.SetAutoBackup(settings)
+    return settings.on ? `Automatic backups are on: every ${$('auto-every').value} ${$('auto-unit').selectedOptions[0].text}, keeping ${settings.keep}.` : 'Automatic backups are off.'
+  })
+}
 $('teleport-form').onsubmit = event => {
   event.preventDefault()
   if ($('teleport-who').value !== $('teleport-to').value) send(`tp ${$('teleport-who').value} ${$('teleport-to').value}`)
@@ -307,9 +331,10 @@ rt.EventsOn('closing', () => { busy = 'stop'; render() })
 rt.EventsOn('line', print)
 rt.EventsOn('live', now => { live = now; if (state) renderLive() })
 rt.EventsOn('hint', hint)
+rt.EventsOn('backed-up', refresh)
 rt.EventsOn('ready', () => { ready = true; $('hints').replaceChildren(); refresh() })
 rt.EventsOn('stopped', error => { ready = false; if (error) $('error').textContent = `The server stopped with an error. Check the console. (${error})`; refresh() })
-refresh()
+refresh().then(showAuto)
 app.CheckUpdate().then(refresh, () => {}) // offline: the button still works later
 </script>
 </body>

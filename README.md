@@ -60,7 +60,8 @@ NixOS:
 **Back up now** copies the world, settings and programs to `backups` in the `crossplay-server` folder, even while people play.
 **Update** and **Restore** make a backup of their own before changing anything.
 **Update** only moves to a Minecraft version whose server is final. If it is in beta, the app explains the risks and offers **Update anyway**.
-Old backups are never deleted: remove the ones you don't need from that folder.
+**Back up automatically** runs while the server is on, from every 5 minutes to every 30 days. You choose how many to keep, and the oldest automatic one is deleted past that.
+Other backups are never deleted: remove the ones you don't need from that folder.
 
 ## Test
 
